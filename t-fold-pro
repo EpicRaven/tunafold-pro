@@ -1,0 +1,21 @@
+#!/bin/bash
+
+# TunaFold Pro Launcher
+
+# Create virtual environment if it doesn't exist
+if [ ! -d "venv" ]; then
+    echo "Creating virtual environment..."
+    python3 -m venv venv
+fi
+
+# Activate virtual environment
+source venv/bin/activate
+
+# Install dependencies
+echo "Installing dependencies..."
+pip install -r requirements.txt
+
+# Start the server
+echo "Starting TunaFold Pro..."
+echo "🐟 TunaFold Pro is running at http://127.0.0.1:8800"
+python app.py

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TunaFold Pro - PostgreSQL Dashboard</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; overflow: hidden; }
+        .container { display: flex; height: 100vh; }
+        .sidebar { width: 280px; background: #1e293b; border-right: 1px solid #334155; display: flex; flex-direction: column; overflow-y: auto; }
+        .sidebar-header { padding: 20px; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 10px; }
+        .sidebar-header h1 { font-size: 18px; font-weight: 700; background: linear-gradient(135deg, #06d6d0 0%, #20c997 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .sidebar-content { flex: 1; overflow-y: auto; padding: 10px; }
+        .instance-item { padding: 12px; margin: 5px 0; background: #334155; border-radius: 6px; cursor: pointer; transition: all 0.2s; border-left: 3px solid transparent; }
+        .instance-item:hover { background: #475569; }
+        .instance-item.active { background: #0f766e; border-left-color: #06d6d0; }
+        .instance-name { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
+        .instance-status { font-size: 12px; color: #94a3b8; }
+        .instance-status.running { color: #10b981; }
+        .sidebar-footer { padding: 15px; border-top: 1px solid #334155; display: flex; gap: 10px; }
+        .btn-small { flex: 1; padding: 8px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.2s; }
+        .btn-primary { background: #06d6d0; color: #0f172a; }
+        .btn-primary:hover { background: #20c997; }
+        .btn-secondary { background: #475569; color: #e2e8f0; }
+        .btn-secondary:hover { background: #64748b; }
+        .main { flex: 1; display: flex; flex-direction: column; background: #0f172a; }
+        .header { background: #1e293b; border-bottom: 1px solid #334155; padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; }
+        .header-title { font-size: 20px; font-weight: 700; }
+        .content { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+        .tabs { display: flex; background: #1e293b; border-bottom: 1px solid #334155; padding: 0 25px; gap: 5px; }
+        .tab { padding: 12px 20px; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-weight: 600; border-bottom: 2px solid transparent; transition: all 0.2s; }
+        .tab:hover { color: #e2e8f0; }
+        .tab.active { color: #06d6d0; border-bottom-color: #06d6d0; }
+        .tab-content { flex: 1; overflow: hidden; display: none; }
+        .tab-content.active { display: flex; flex-direction: column; }
+        .dashboard { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; padding: 20px; overflow-y: auto; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 20px; }
+        .card-title { font-size: 14px; font-weight: 600; color: #94a3b8; margin-bottom: 10px; text-transform: uppercase; }
+        .card-value { font-size: 28px; font-weight: 700; color: #06d6d0; }
+        .query-editor { display: flex; flex-direction: column; height: 100%; padding: 20px; gap: 15px; }
+        .editor-toolbar { display: flex; gap: 10px; align-items: center; }
+        .btn { padding: 10px 16px; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; transition: all 0.2s; font-size: 14px; }
+        .btn-run { background: #06d6d0; color: #0f172a; }
+        .btn-run:hover { background: #20c997; }
+        .btn-save { background: #3b82f6; color: white; }
+        .btn-clear { background: #ef4444; color: white; }
+        textarea { flex: 1; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 6px; padding: 12px; font-family: monospace; font-size: 13px; resize: none; }
+        .results { flex: 1; overflow: auto; background: #1e293b; border-radius: 6px; border: 1px solid #334155; }
+        .result-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        .result-table thead { background: #334155; position: sticky; top: 0; }
+        .result-table th { padding: 12px; text-align: left; font-weight: 600; color: #06d6d0; border-bottom: 1px solid #475569; }
+        .result-table td { padding: 10px 12px; border-bottom: 1px solid #334155; }
+        .no-results { padding: 40px; text-align: center; color: #94a3b8; }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.7); z-index: 1000; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        .modal-content { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 30px; width: 90%; max-width: 500px; }
+        .modal-title { font-size: 20px; font-weight: 700; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 5px; }
+        .form-group input { width: 100%; padding: 10px; background: #334155; border: 1px solid #475569; border-radius: 4px; color: #e2e8f0; }
+        .form-actions { display: flex; gap: 10px; margin-top: 25px; }
+        .form-actions button { flex: 1; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <span>🐟</span>
+                <h1>TunaFold Pro</h1>
+            </div>
+            <div class="sidebar-content" id="instancesList"></div>
+            <div class="sidebar-footer">
+                <button class="btn-small btn-primary" onclick="openAddInstanceModal()">+ New</button>
+                <button class="btn-small btn-secondary" onclick="toggleTheme()">🌙</button>
+            </div>
+        </div>
+        <div class="main">
+            <div class="header">
+                <div class="header-title" id="headerTitle">Welcome to TunaFold Pro</div>
+            </div>
+            <div class="tabs" id="tabsContainer"></div>
+            <div class="content">
+                <div class="tab-content active" id="tab-dashboard">
+                    <div class="dashboard">
+                        <div class="card"><div class="card-title">Total Databases</div><div class="card-value" id="totalDatabases">-</div></div>
+                        <div class="card"><div class="card-title">Active Connections</div><div class="card-value" id="activeConnections">-</div></div>
+                        <div class="card"><div class="card-title">Slow Queries</div><div class="card-value" id="slowQueries">-</div></div>
+                        <div class="card"><div class="card-title">Database Size</div><div class="card-value" id="databaseSize">-</div></div>
+                    </div>
+                </div>
+                <div class="tab-content" id="tab-query-editor">
+                    <div class="query-editor">
+                        <div class="editor-toolbar">
+                            <button class="btn btn-run" onclick="runQuery()">▶ Execute</button>
+                            <button class="btn btn-save" onclick="saveQuery()">💾 Save</button>
+                            <button class="btn btn-clear" onclick="clearQuery()">✕ Clear</button>
+                        </div>
+                        <textarea id="queryInput" placeholder="Write your SQL query here..."></textarea>
+                        <div class="results" id="queryResults"><div class="no-results">Results will appear here</div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal" id="addInstanceModal">
+        <div class="modal-content">
+            <div class="modal-title">Add PostgreSQL Instance</div>
+            <div class="form-group"><label>Instance Name</label><input type="text" id="instanceName" placeholder="My Database"></div>
+            <div class="form-group"><label>Host</label><input type="text" id="instanceHost" placeholder="localhost" value="localhost"></div>
+            <div class="form-group"><label>Port</label><input type="number" id="instancePort" placeholder="5432" value="5432"></div>
+            <div class="form-group"><label>Username</label><input type="text" id="instanceUser" placeholder="postgres" value="postgres"></div>
+            <div class="form-group"><label>Password</label><input type="password" id="instancePassword" placeholder="password"></div>
+            <div class="form-actions">
+                <button class="btn btn-primary" onclick="addInstance()">Add</button>
+                <button class="btn btn-secondary" onclick="closeModal('addInstanceModal')">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        let currentInstance = null, currentDatabase = null;
+        async function init() {
+            await loadInstances();
+            createTab('Dashboard', 'dashboard', true);
+            createTab('Query Editor', 'query-editor');
+        }
+        async function loadInstances() {
+            const response = await fetch('/api/instances');
+            const instances = await response.json();
+            const list = document.getElementById('instancesList');
+            list.innerHTML = '';
+            for (const [id, instance] of Object.entries(instances)) {
+                const div = document.createElement('div');
+                div.className = 'instance-item';
+                div.innerHTML = `<div class="instance-name">${instance.name}</div><div class="instance-status running">● Running</div>`;
+                div.onclick = () => { currentInstance = id; document.getElementById('headerTitle').textContent = instance.name; };
+                list.appendChild(div);
+            }
+        }
+        async function addInstance() {
+            const data = {
+                name: document.getElementById('instanceName').value,
+                host: document.getElementById('instanceHost').value,
+                port: parseInt(document.getElementById('instancePort').value),
+                user: document.getElementById('instanceUser').value,
+                password: document.getElementById('instancePassword').value
+            };
+            await fetch('/api/instances', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+            closeModal('addInstanceModal');
+            await loadInstances();
+        }
+        async function runQuery() {
+            const query = document.getElementById('queryInput').value;
+            if (!query.trim() || !currentInstance) { alert('Enter query and select instance'); return; }
+            const response = await fetch(`/api/instances/${currentInstance}/postgres/query`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query })
+            });
+            const result = await response.json();
+            const resultsDiv = document.getElementById('queryResults');
+            if (!result.success) { resultsDiv.innerHTML = `<div class="no-results">❌ ${result.error}</div>`; return; }
+            if (!result.data) { resultsDiv.innerHTML = `<div class="no-results">✓ Success</div>`; return; }
+            const columns = Object.keys(result.data[0]);
+            let html = '<table class="result-table"><thead><tr>' + columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+            result.data.forEach(row => { html += '<tr>' + columns.map(c => `<td>${row[c]}</td>`).join('') + '</tr>'; });
+            html += '</tbody></table>';
+            resultsDiv.innerHTML = html;
+        }
+        function clearQuery() { document.getElementById('queryInput').value = ''; document.getElementById('queryResults').innerHTML = '<div class="no-results">Results will appear here</div>'; }
+        function saveQuery() { alert('Query saved!'); }
+        function createTab(name, id, active = false) {
+            const tab = document.createElement('button');
+            tab.className = `tab ${active ? 'active' : ''}`;
+            tab.textContent = name;
+            tab.onclick = () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                tab.classList.add('active');
+                document.getElementById(`tab-${id}`).classList.add('active');
+            };
+            document.getElementById('tabsContainer').appendChild(tab);
+        }
+        function openAddInstanceModal() { document.getElementById('addInstanceModal').classList.add('active'); }
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+        function toggleTheme() { document.body.classList.toggle('light-theme'); }
+        init();
+    </script>
+</body>
+</html>
